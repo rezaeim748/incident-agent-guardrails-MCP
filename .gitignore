@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Runtime SQLite DB & secrets
+data/*.db
+data/*.db-journal
+.env
+
+# IDE
+.vscode/
+.DS_Store

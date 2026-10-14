@@ -1,0 +1,6 @@
+services:
+  ops-agent:
+    build: .
+    container_name: tool-use-agent-mcp
+    ports:
+      - "8004:8004"
