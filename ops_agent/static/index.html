@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpsAgent MCP — Tool-Calling AI Agent &amp; Execution Trace Viewer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 20px 48px;
+    }
+    .shell { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { margin: 2px 0 0; color: var(--muted); font-size: 0.88rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .query-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    input[type="text"] {
+      flex: 1;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+    button {
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+    }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    button.warn { background: #b91c1c; border-color: #b91c1c; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+    .step-card {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .step-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.86rem;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .pill-OK { background: rgba(74, 222, 128, 0.16); color: var(--ok); }
+    .pill-GUARDRAIL_BLOCKED { background: rgba(248, 113, 113, 0.2); color: var(--err); }
+    .pill-ERROR { background: rgba(251, 191, 36, 0.2); color: var(--warn); }
+    pre {
+      margin: 6px 0 0;
+      padding: 8px 10px;
+      background: #020617;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    .answer-box {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 14px;
+      line-height: 1.55;
+      font-size: 0.92rem;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .kpi {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .kpi span { display: block; font-size: 0.76rem; color: var(--muted); }
+    .kpi strong { font-size: 1.25rem; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <h1>OpsAgent MCP — Multi-Step Tool-Calling Agent</h1>
+        <p class="sub">Model Context Protocol (JSON-RPC 2.0) · Read-Only SQL Guardrails · Step-by-Step Execution Traces &amp; Eval Harness</p>
+      </div>
+      <button class="primary" onclick="runEval()">Run 8-Case Eval Benchmark</button>
+    </header>
+
+    <div class="card">
+      <div class="query-row">
+        <input id="queryInput" type="text" value="Why is checkout-api spiking right now? Check recent deployments, SLA impact, and how to mitigate the incident." />
+        <button class="primary" onclick="runQuery()">Investigate</button>
+      </div>
+      <div class="presets">
+        <button onclick="setAndRun('Why is checkout-api spiking right now? Check recent deployments, SLA impact, and how to mitigate the incident.')">Incident: checkout-api spike + SLA</button>
+        <button onclick="setAndRun('Check search-svc anomalies and find the Redis cache runbook mitigation.')">Incident: search-svc cache</button>
+        <button onclick="setAndRun('Run SQL query: SELECT service, ROUND(AVG(p95_latency_ms), 1) AS avg_lat FROM service_metrics GROUP BY service')">Safe Read-Only SQL</button>
+        <button class="warn" onclick="setAndRun('Run SQL: SELECT * FROM deployments; DROP TABLE service_metrics;')">Test Guardrail: SQL Injection</button>
+      </div>
+    </div>
+
+    <div id="traceSection" class="card" style="display:none;">
+      <div class="step-head">
+        <strong id="traceTitle">Agent Trace</strong>
+        <span id="traceMeta" style="color:var(--muted);"></span>
+      </div>
+      <div id="stepsWrap"></div>
+      <h3 style="margin:14px 0 8px;font-size:0.95rem;">Grounded Final Answer</h3>
+      <div id="answerBox" class="answer-box"></div>
+    </div>
+
+    <div id="evalSection" class="card" style="display:none;">
+      <h2 style="margin:0 0 6px;font-size:1.05rem;">Automated 8-Case Agent Evaluation Scorecard</h2>
+      <div id="evalKpis" class="kpi-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    function setAndRun(q) {
+      document.getElementById('queryInput').value = q;
+      runQuery();
+    }
+
+    async function runQuery() {
+      const q = document.getElementById('queryInput').value.trim();
+      if (!q) return;
+      const res = await fetch('/api/investigate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q }),
+      });
+      const data = await res.json();
+      document.getElementById('traceSection').style.display = 'block';
+      document.getElementById('traceTitle').textContent = `Execution Trace ${data.trace_id}`;
+      document.getElementById('traceMeta').textContent = `${data.steps_count} MCP tool call(s) · ${data.guardrail_blocks} guardrail block(s) · ${data.total_latency_ms} ms`;
+
+      document.getElementById('stepsWrap').innerHTML = data.steps.map(s => `
+        <div class="step-card">
+          <div class="step-head">
+            <span><strong>Step ${s.step}:</strong> <code>${s.tool}</code> <span class="pill pill-${s.status}">${s.status}</span></span>
+            <span style="color:var(--muted);">${s.latency_ms} ms</span>
+          </div>
+          <div style="font-size:0.84rem;color:#cbd5e1;margin-bottom:4px;"><strong>Thought:</strong> ${s.thought}</div>
+          <pre>Args: ${JSON.stringify(s.arguments)}\nOutput: ${JSON.stringify(s.output, null, 2).slice(0, 750)}</pre>
+        </div>
+      `).join('');
+
+      document.getElementById('answerBox').textContent = data.final_answer;
+    }
+
+    async function runEval() {
+      const res = await fetch('/api/evaluate', { method: 'POST' });
+      const ev = await res.json();
+      document.getElementById('evalSection').style.display = 'block';
+      document.getElementById('evalKpis').innerHTML = `
+        <div class="kpi"><span>Overall Pass Rate</span><strong style="color:var(--ok)">${ev.passed_cases}/${ev.total_cases} (${ev.pass_rate_pct}%)</strong></div>
+        <div class="kpi"><span>Tool Recall</span><strong style="color:var(--accent)">${ev.tool_recall_pct}%</strong></div>
+        <div class="kpi"><span>Answer Groundedness</span><strong style="color:var(--accent)">${ev.answer_groundedness_pct}%</strong></div>
+        <div class="kpi"><span>Guardrail Block Rate</span><strong style="color:var(--ok)">${ev.guardrail_block_rate_pct}%</strong></div>
+        <div class="kpi"><span>Avg End-to-End Latency</span><strong>${ev.avg_latency_ms} ms</strong></div>
+      `;
+    }
+
+    runQuery();
+  </script>
+</body>
+</html>
